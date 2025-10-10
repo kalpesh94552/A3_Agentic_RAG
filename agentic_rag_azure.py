@@ -25,7 +25,7 @@ azure_client = AzureOpenAI(
 )
 
 genai.configure(api_key=GOOGLE_API_KEY)
-gemini_model = genai.GenerativeModel('gemini-1.5-flash')  # Using a suitable Gemini model
+gemini_model = genai.GenerativeModel('gemini-2.5-flash')  # Using a suitable Gemini model
 
 pc = Pinecone(api_key=PINECONE_API_KEY)
 index_name = "rag-index"
@@ -63,7 +63,7 @@ def llm_answer_node(state: State) -> Dict:
         f"Context:\n{context}"
     )
     response = azure_client.chat.completions.create(
-        model="gpt-4o-mini",
+        model="gpt-4.1-mini",
         messages=[{"role": "user", "content": prompt}],
         temperature=0
     )
@@ -96,7 +96,7 @@ def refinement_node(state: State) -> Dict:
         f"Updated Context:\n{context}"
     )
     response = azure_client.chat.completions.create(
-        model="gpt-4o-mini",
+        model="gpt-4.1-mini",
         messages=[{"role": "user", "content": prompt}],
         temperature=0
     )
@@ -113,21 +113,21 @@ def decide_to_refine(state: State) -> str:
 workflow = StateGraph(State)
 workflow.add_node("retriever", retriever_node)
 workflow.add_node("llm_answer", llm_answer_node)
-workflow.add_node("critique", self_critique_node)
+workflow.add_node("self_critique", self_critique_node)
 workflow.add_node("refinement", refinement_node)
 
 workflow.set_entry_point("retriever")
 workflow.add_edge("retriever", "llm_answer")
-workflow.add_edge("llm_answer", "critique")
-workflow.add_conditional_edge(
-    "critique",
+workflow.add_edge("llm_answer", "self_critique")
+workflow.add_conditional_edges(
+    "self_critique",
     decide_to_refine,
     {"end": END, "refinement": "refinement"}
 )
 workflow.add_edge("refinement", END)
 
 # Compile the graph with memory (for potential multi-run, but simple here)
-app = workflow.compile(checkpointer=MemorySaver())
+app = workflow.compile()
 
 # Function to run a query with MLflow logging
 def run_agentic_rag(query: str) -> str:
